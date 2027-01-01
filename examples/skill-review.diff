@@ -1,0 +1,67 @@
+diff --git a/src/routes/tasks.js b/src/routes/tasks.js
+index 71de3b8..823bae8 100644
+--- a/src/routes/tasks.js
++++ b/src/routes/tasks.js
+@@ -5,6 +5,13 @@ export function handleTasks(store, method, pathname, body) {
+   }
+ 
+   if (pathname === '/tasks' && method === 'POST') {
++    const fields = {};
++    if (typeof body.title !== 'string' || body.title.length === 0) {
++      fields.title = 'Title is required';
++    }
++    if (Object.keys(fields).length > 0) {
++      return reply(400, { error: 'Validation failed', fields });
++    }
+     const task = store.create({ title: body.title, priority: body.priority ?? 'medium' });
+     return reply(201, task);
+   }
+@@ -21,6 +28,10 @@ export function handleTasks(store, method, pathname, body) {
+   if (method === 'PUT') {
+     if (!store.get(id)) return reply(404, { error: 'Task not found' });
+ 
++    if (Object.hasOwn(body, 'title') && (typeof body.title !== 'string' || body.title.length === 0)) {
++      return reply(400, { error: 'Validation failed', fields: { title: 'Title must not be empty' } });
++    }
++
+     const changes = {};
+     for (const key of ['title', 'priority', 'done']) {
+       if (Object.hasOwn(body, key)) changes[key] = body[key];
+diff --git a/test/validation.test.js b/test/validation.test.js
+new file mode 100644
+index 0000000..148db0c
+--- /dev/null
++++ b/test/validation.test.js
+@@ -0,0 +1,32 @@
++import assert from 'node:assert/strict';
++import { after, before, test } from 'node:test';
++import { createApp } from '../src/app.js';
++
++let server;
++let baseUrl;
++
++before(async () => {
++  server = createApp();
++  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
++  baseUrl = `http://127.0.0.1:${server.address().port}`;
++});
++
++after(
++  () =>
++    new Promise((resolve, reject) => {
++      server.close((error) => (error ? reject(error) : resolve()));
++    }),
++);
++
++test('POST /tasks rejects an empty title', async () => {
++  const response = await fetch(`${baseUrl}/tasks`, {
++    method: 'POST',
++    headers: { 'Content-Type': 'application/json' },
++    body: JSON.stringify({ title: '' }),
++  });
++  assert.equal(response.status, 400);
++  assert.deepEqual(await response.json(), {
++    error: 'Validation failed',
++    fields: { title: 'Title is required' },
++  });
++});
