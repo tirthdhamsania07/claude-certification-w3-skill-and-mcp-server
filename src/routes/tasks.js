@@ -1,3 +1,5 @@
+import { validateCreate, validateUpdate } from '../validation.js';
+
 // Task routes. Requests arrive already parsed as JSON.
 export function handleTasks(store, method, pathname, body) {
   if (pathname === '/tasks' && method === 'GET') {
@@ -5,7 +7,9 @@ export function handleTasks(store, method, pathname, body) {
   }
 
   if (pathname === '/tasks' && method === 'POST') {
-    const task = store.create({ title: body.title, priority: body.priority ?? 'medium' });
+    const { value, fields } = validateCreate(body);
+    if (fields) return invalid(fields);
+    const task = store.create({ ...value, priority: value.priority ?? 'medium' });
     return reply(201, task);
   }
 
@@ -21,11 +25,9 @@ export function handleTasks(store, method, pathname, body) {
   if (method === 'PUT') {
     if (!store.get(id)) return reply(404, { error: 'Task not found' });
 
-    const changes = {};
-    for (const key of ['title', 'priority', 'done']) {
-      if (Object.hasOwn(body, key)) changes[key] = body[key];
-    }
-    return reply(200, store.update(id, changes));
+    const { value, fields } = validateUpdate(body);
+    if (fields) return invalid(fields);
+    return reply(200, store.update(id, value));
   }
 
   return reply(405, { error: 'Method not allowed' });
@@ -33,4 +35,8 @@ export function handleTasks(store, method, pathname, body) {
 
 function reply(status, body) {
   return { status, body };
+}
+
+function invalid(fields) {
+  return reply(400, { error: 'Validation failed', fields });
 }
