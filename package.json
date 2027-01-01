@@ -1,0 +1,14 @@
+{
+  "name": "claude-certification-w3-skill-and-mcp-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Day 18 lab: a Claude Code skill, an MCP server, and a plan mode vs direct execution comparison.",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

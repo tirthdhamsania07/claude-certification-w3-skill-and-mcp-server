@@ -1,0 +1,9 @@
+# Secrets and machine-local files
+.env
+.env.*
+.claude/settings.local.json
+
+# Dependencies and logs
+node_modules/
+npm-debug.log*
+*.log
