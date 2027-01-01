@@ -109,3 +109,185 @@ test('POST /tasks returns 400 for malformed JSON', async () => {
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: 'Invalid JSON body' });
 });
+
+async function rawRequest(method, path, rawBody) {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: rawBody,
+  });
+  return { status: response.status, body: await response.json() };
+}
+
+function assertValidationFailed(response, fields) {
+  assert.equal(response.status, 400);
+  assert.deepEqual(response.body, { error: 'Validation failed', fields });
+}
+
+test('POST /tasks rejects a missing title', async () => {
+  const response = await request('POST', '/tasks', { priority: 'low' });
+  assertValidationFailed(response, { title: 'Title is required' });
+});
+
+test('POST /tasks rejects a blank or whitespace-only title', async () => {
+  assertValidationFailed(await request('POST', '/tasks', { title: '' }), {
+    title: 'Title must not be empty',
+  });
+  assertValidationFailed(await request('POST', '/tasks', { title: '   \t ' }), {
+    title: 'Title must not be empty',
+  });
+});
+
+test('POST /tasks rejects a non-string title', async () => {
+  assertValidationFailed(await request('POST', '/tasks', { title: 42 }), {
+    title: 'Title must be a string',
+  });
+});
+
+test('POST /tasks rejects a title over 100 characters', async () => {
+  assertValidationFailed(await request('POST', '/tasks', { title: 'a'.repeat(101) }), {
+    title: 'Title must be at most 100 characters',
+  });
+});
+
+test('POST /tasks accepts a title of exactly 100 characters', async () => {
+  const { status, body } = await request('POST', '/tasks', { title: 'b'.repeat(100) });
+  assert.equal(status, 201);
+  assert.equal(body.title.length, 100);
+});
+
+test('POST /tasks trims the title before saving', async () => {
+  const { status, body } = await request('POST', '/tasks', { title: '  Padded title  ' });
+  assert.equal(status, 201);
+  assert.equal(body.title, 'Padded title');
+  const stored = await request('GET', `/tasks/${body.id}`);
+  assert.equal(stored.body.title, 'Padded title');
+});
+
+test('POST /tasks rejects an invalid priority', async () => {
+  assertValidationFailed(await request('POST', '/tasks', { title: 'x', priority: 'urgent' }), {
+    priority: 'Priority must be one of: low, medium, high',
+  });
+  assertValidationFailed(await request('POST', '/tasks', { title: 'x', priority: null }), {
+    priority: 'Priority must be one of: low, medium, high',
+  });
+});
+
+test('POST /tasks rejects unknown fields', async () => {
+  assertValidationFailed(await request('POST', '/tasks', { title: 'x', color: 'red' }), {
+    color: 'Unknown field',
+  });
+});
+
+test('POST /tasks reports every invalid field at once', async () => {
+  assertValidationFailed(await request('POST', '/tasks', { title: 1, priority: 'x', extra: true }), {
+    title: 'Title must be a string',
+    priority: 'Priority must be one of: low, medium, high',
+    extra: 'Unknown field',
+  });
+});
+
+test('POST /tasks rejects non-object JSON bodies', async () => {
+  const message = { body: 'Request body must be a JSON object' };
+  for (const raw of ['null', '[]', '["Task"]', '"Task"', '42']) {
+    assertValidationFailed(await rawRequest('POST', '/tasks', raw), message);
+  }
+});
+
+test('POST /tasks with no body reports the missing title', async () => {
+  const response = await fetch(`${baseUrl}/tasks`, { method: 'POST' });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    error: 'Validation failed',
+    fields: { title: 'Title is required' },
+  });
+});
+
+test('PUT /tasks/:id accepts an empty update and leaves the task unchanged', async () => {
+  const created = await request('POST', '/tasks', { title: 'Empty update' });
+  const { status, body } = await request('PUT', `/tasks/${created.body.id}`, {});
+  assert.equal(status, 200);
+  assert.deepEqual(body, created.body);
+});
+
+test('PUT /tasks/:id rejects a blank, non-string or over-long title', async () => {
+  const created = await request('POST', '/tasks', { title: 'Keep me' });
+  const path = `/tasks/${created.body.id}`;
+  assertValidationFailed(await request('PUT', path, { title: '  ' }), {
+    title: 'Title must not be empty',
+  });
+  assertValidationFailed(await request('PUT', path, { title: false }), {
+    title: 'Title must be a string',
+  });
+  assertValidationFailed(await request('PUT', path, { title: 'c'.repeat(101) }), {
+    title: 'Title must be at most 100 characters',
+  });
+});
+
+test('PUT /tasks/:id trims an accepted title', async () => {
+  const created = await request('POST', '/tasks', { title: 'Before' });
+  const { status, body } = await request('PUT', `/tasks/${created.body.id}`, {
+    title: '  After  ',
+  });
+  assert.equal(status, 200);
+  assert.equal(body.title, 'After');
+});
+
+test('PUT /tasks/:id rejects an invalid priority', async () => {
+  const created = await request('POST', '/tasks', { title: 'Priority check' });
+  assertValidationFailed(
+    await request('PUT', `/tasks/${created.body.id}`, { priority: 'critical' }),
+    { priority: 'Priority must be one of: low, medium, high' },
+  );
+});
+
+test('PUT /tasks/:id accepts every valid priority', async () => {
+  const created = await request('POST', '/tasks', { title: 'Priority cycle' });
+  for (const priority of ['low', 'medium', 'high']) {
+    const { status, body } = await request('PUT', `/tasks/${created.body.id}`, { priority });
+    assert.equal(status, 200);
+    assert.equal(body.priority, priority);
+  }
+});
+
+test('PUT /tasks/:id rejects a non-boolean done', async () => {
+  const created = await request('POST', '/tasks', { title: 'Done check' });
+  const path = `/tasks/${created.body.id}`;
+  assertValidationFailed(await request('PUT', path, { done: 'yes' }), {
+    done: 'Done must be a boolean',
+  });
+  assertValidationFailed(await request('PUT', path, { done: 1 }), {
+    done: 'Done must be a boolean',
+  });
+});
+
+test('PUT /tasks/:id rejects unknown fields', async () => {
+  const created = await request('POST', '/tasks', { title: 'Unknown field check' });
+  assertValidationFailed(
+    await request('PUT', `/tasks/${created.body.id}`, { id: 999, done: true }),
+    { id: 'Unknown field' },
+  );
+});
+
+test('PUT /tasks/:id rejects non-object JSON bodies', async () => {
+  const created = await request('POST', '/tasks', { title: 'Shape check' });
+  const message = { body: 'Request body must be a JSON object' };
+  for (const raw of ['null', '[]', 'true']) {
+    assertValidationFailed(await rawRequest('PUT', `/tasks/${created.body.id}`, raw), message);
+  }
+});
+
+test('invalid PUT leaves the stored task unchanged', async () => {
+  const created = await request('POST', '/tasks', { title: 'Untouched', priority: 'low' });
+  const path = `/tasks/${created.body.id}`;
+  await request('PUT', path, { title: 'Changed', priority: 'high', done: 'nope' });
+  const stored = await request('GET', path);
+  assert.deepEqual(stored.body, created.body);
+});
+
+test('invalid POST does not create a task', async () => {
+  const before = await request('GET', '/tasks');
+  await request('POST', '/tasks', { title: '', priority: 'high' });
+  const after = await request('GET', '/tasks');
+  assert.equal(after.body.length, before.body.length);
+});

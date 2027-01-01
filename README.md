@@ -17,4 +17,4 @@ npm start
 - `GET /tasks/:id`
 - `PUT /tasks/:id` — body: any of `title`, `priority`, `done`
 
-The baseline stores tasks in memory and does not validate request bodies yet.
+Tasks are stored in memory. `POST /tasks` and `PUT /tasks/:id` validate request bodies: `title` is required on create and must be a non-empty string of at most 100 characters (trimmed before saving); `priority` defaults to `medium` on create; `done` must be a boolean; unknown fields are rejected. Invalid input returns HTTP 400 with `{ "error": "Validation failed", "fields": { "<field>": "<message>" } }` and leaves stored data unchanged.
