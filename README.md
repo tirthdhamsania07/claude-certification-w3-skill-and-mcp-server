@@ -6,6 +6,21 @@ Day 18 lab (Claude Code Configuration and Workflows). This repo contains:
 2. A project-scoped **MCP server** config — GitHub's remote MCP server, read-only — with a tested tool call.
 3. A **plan mode vs direct execution** comparison on one identical task, including verified timings, tests, and an independent review of both results.
 
+> **Where things live:** `main` holds the baseline Task API, the skill, the MCP config, and all documentation. The two completed validation implementations live on the experiment branches `exp/plan-mode` and `exp/direct`; they are intentionally not merged into `main`.
+
+## Requirements and quick start
+
+- **Node.js 20 or newer** (tested with Node 24.24.0). There are no npm dependencies to install.
+- **Claude Code 2.1.358** for reproducing the skill and plan-vs-direct runs (only needed for those; `npm test` needs just Node).
+- **Git**.
+- **`GITHUB_PAT`** environment variable for the GitHub MCP server — optional; needed only to connect the MCP server, not for tests or the skill.
+
+```bash
+git clone https://github.com/tirthdhamsania07/claude-certification-w3-skill-and-mcp-server.git
+cd claude-certification-w3-skill-and-mcp-server
+npm test   # 9 baseline tests on main
+```
+
 ## Repository layout
 
 ```text
@@ -14,7 +29,7 @@ Day 18 lab (Claude Code Configuration and Workflows). This repo contains:
 │   └── skills/
 │       └── code-review/
 │           ├── SKILL.md                       # skill instructions + frontmatter
-│           └── scripts/review-context.mjs     # gathers diff, files, test result
+│           └── scripts/review-context.mjs     # gathers diff, untracked files, test result
 ├── .mcp.json                                  # project-scoped GitHub MCP server (read-only)
 ├── .gitignore                                 # ignores env files and local settings
 ├── CLAUDE.md                                  # project instructions for Claude Code
@@ -66,7 +81,7 @@ argument-hint: "[base-ref]"
 
 **What it does**
 
-1. Runs its own script, `.claude/skills/code-review/scripts/review-context.mjs`, which prints the commits, changed files, unified diff, and current `node --test` result for the working tree, the branch against `main`, or an explicit base ref.
+1. Runs its own script, `.claude/skills/code-review/scripts/review-context.mjs`, which prints the changed files, unified diff, any new **untracked** files (ignored files such as `.env` are excluded), commits for branch comparisons, and the current `node --test` result for the working tree, the branch against `main`, or an explicit base ref.
 2. Reads the full changed files and callers, then checks for bugs/regressions, missing tests, and project conventions (ES modules, no dependencies, routes in `src/routes/`, JSON responses).
 3. Outputs a fixed format: **Blocking**, **Missing tests**, **Nits**, **Verdict** (`Approve` / `Request changes`). It does not edit files.
 
@@ -99,7 +114,23 @@ Result: 29 s wall time, 23,836 ms reported, 4 turns. The skill invoked its scrip
 - `priority` is not validated on create; e.g. `42` is stored.
 - Missing tests for non-string titles, `PUT` validation, whitespace, and `null` bodies.
 
+Example excerpt from that output:
+
+```text
+## Blocking
+
+- `src/routes/tasks.js:9` — `body.title` throws when the JSON body is `null`, so `POST /tasks` with body `null` returns 500 instead of 400.
+- `src/routes/tasks.js:9` and `src/routes/tasks.js:31` — whitespace-only titles are accepted. `"   "` passes the non-empty check, so `POST` returns 201 and `PUT` returns 200.
+- `src/routes/tasks.js:15` — `priority` is not validated on create, so any value is stored. `POST {"title":"x","priority":42}` → 201 with `priority: 42`.
+
+## Verdict
+
+Request changes: the new validation still lets a `null` body return 500, accepts blank titles, and is tested only for one `POST` case.
+```
+
 Full output: [`examples/skill-review-output.md`](examples/skill-review-output.md). The same skill was also run against both experiment branches as an independent quality check (see below).
+
+Untracked-file handling was verified end-to-end too: with one uncommitted new file as the only change, the script listed it under **Untracked files** (and excluded a temporary ignored `.env`), and `/code-review` reviewed that file and caught its inverted validation condition. A separate check confirmed that an ignored-file-only working tree is not reported as a change.
 
 ## 2. MCP server: GitHub (remote, read-only)
 
@@ -185,6 +216,8 @@ claude -p "Use the github MCP server tool get_file_contents to read CLAUDE.md fr
 | Decisions surfaced before coding | Yes: `done` on create rejected, `priority: null` rejected, 404-before-validation on PUT, Unicode code-point length, `__proto__` key handling | Made while coding: same main rules; unknown-field errors name the key; empty `PUT {}` accepted; code-point length |
 | `/code-review` verdict | **Approve** — no blocking issues; missing small PUT boundary tests; no nits | **Approve** — no blocking issues; missing boundary tests (title padding, 100/101-emoji, `done` on POST); nit: extra fields now return 400 |
 | Review duration | 21.8 s · 17,811 ms · 3 turns | 28.0 s · 23,906 ms · 5 turns |
+
+*These are single-run wall-clock measurements from one machine, not a benchmark — treat them as indicative.*
 
 Full write-ups: [`examples/plan-mode.md`](examples/plan-mode.md) and [`examples/direct-execution.md`](examples/direct-execution.md).
 
