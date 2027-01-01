@@ -6,7 +6,7 @@ Day 18 lab (Claude Code Configuration and Workflows). This repo contains:
 2. A project-scoped **MCP server** config — GitHub's remote MCP server, read-only — with a tested tool call.
 3. A **plan mode vs direct execution** comparison on one identical task, including verified timings, tests, and an independent review of both results.
 
-> **Where things live:** `main` holds the baseline Task API, the skill, the MCP config, and all documentation. The two completed validation implementations live on the experiment branches `exp/plan-mode` and `exp/direct`; they are intentionally not merged into `main`.
+> **Where things live:** `main` holds the baseline Task API, the skill, the MCP config, and all documentation. The two measured validation implementations live on the experiment branches `exp/plan-mode` and `exp/direct` and are left unchanged as evidence. The cleaned reference implementation from the plan-mode run lives on [`final`](https://github.com/tirthdhamsania07/claude-certification-w3-skill-and-mcp-server/tree/final).
 
 ## Requirements and quick start
 
@@ -19,6 +19,9 @@ Day 18 lab (Claude Code Configuration and Workflows). This repo contains:
 git clone https://github.com/tirthdhamsania07/claude-certification-w3-skill-and-mcp-server.git
 cd claude-certification-w3-skill-and-mcp-server
 npm test   # 9 baseline tests on main
+
+git switch final
+npm test   # 48 tests on the cleaned reference implementation
 ```
 
 ## Repository layout
@@ -53,6 +56,8 @@ Two experiment branches contain the actual implementations compared below:
 
 - [`exp/plan-mode`](https://github.com/tirthdhamsania07/claude-certification-w3-skill-and-mcp-server/tree/exp/plan-mode) ([compare with main](https://github.com/tirthdhamsania07/claude-certification-w3-skill-and-mcp-server/compare/main...exp/plan-mode))
 - [`exp/direct`](https://github.com/tirthdhamsania07/claude-certification-w3-skill-and-mcp-server/tree/exp/direct) ([compare with main](https://github.com/tirthdhamsania07/claude-certification-w3-skill-and-mcp-server/compare/main...exp/direct))
+
+The cleaned reference implementation lives on [`final`](https://github.com/tirthdhamsania07/claude-certification-w3-skill-and-mcp-server/tree/final). It is the plan-mode result with a small readability cleanup and the extra boundary tests from the reviews.
 
 ## Starter Task API
 
@@ -233,6 +238,14 @@ Full write-ups: [`examples/plan-mode.md`](examples/plan-mode.md) and [`examples/
 - **Plan mode** when the change spans multiple files or teams, the requirements are ambiguous or have trade-offs, behaviour changes need sign-off, or the codebase is unfamiliar. The plan is a cheap review checkpoint and the plan text doubles as documentation.
 - **Direct execution** when the task is small, well-specified, low blast radius, and easy to verify with tests — like this validation task.
 - **For this exact task:** direct execution is what I would use day-to-day, since the spec was complete and tests gave a safety net. If the validation contract needed agreement from someone else first, I would use plan mode.
+
+### Final reference implementation (`final` branch)
+
+- Based on the plan-mode implementation; API behaviour is unchanged.
+- `src/validation.js`: one `isCreate` flag replaces the two-option configuration, a redundant `allowed.includes('priority')` check is gone, and a short comment explains why errors use a `Map` (keys like `__proto__`).
+- `test/validation.test.js`: adds the boundary tests flagged in the reviews — PUT title of exactly 100 characters, each valid PUT priority, PUT `title: null`, PUT `priority: null`, and a POST title made only of tabs/newlines. **48 tests pass** (9 baseline + 39 new).
+- `/code-review main` on this branch: **Approve** — no blocking issues, no missing tests, one nit (the `medium` priority default is set in both `src/routes/tasks.js` and `src/store.js`; harmless).
+- These are post-experiment cleanups. The timings and comparison above still come from the frozen `exp/plan-mode` (`e657dda`) and `exp/direct` (`02ed0cf`) runs.
 
 ## DSR summary (Day 18, Fri 1 Jan)
 
